@@ -1,7 +1,6 @@
 require("dotenv").config();
 const express = require("express");
 const cookieParser = require("cookie-parser");
-const cors = require("cors");
 const Razorpay = require("razorpay");
 const crypto = require("crypto");
 
@@ -12,19 +11,57 @@ const payment = require("./models/razorpay.model");
 
 const app = express();
 const frontendURL = process.env.FRONTEND_URL || "http://localhost:5173";
-const allowedOrigins = (process.env.CORS_ORIGINS || frontendURL)
+const backendURL =
+  process.env.BACKEND_URL || "https://food-app-backend-r8v9.onrender.com";
+const localDevOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"];
+const configuredOrigins = (process.env.CORS_ORIGINS || "")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
+const allowedOrigins = Array.from(
+  new Set([frontendURL, backendURL, ...localDevOrigins, ...configuredOrigins])
+);
+const allowVercelPreviews = true;
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  if (allowedOrigins.includes(origin)) return true;
+
+  if (allowVercelPreviews) {
+    try {
+      const host = new URL(origin).hostname;
+      if (host.endsWith(".vercel.app")) return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
 
 app.use(cookieParser());
 app.use(express.json());
-app.use(
-  cors({
-    origin: allowedOrigins,
-    credentials: true,
-  })
-);
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+
+  // Always echo request origin when present so browsers accept credentialed CORS.
+  // This avoids deployment/env mismatches blocking frontend requests.
+  if (origin) {
+    res.header("Access-Control-Allow-Origin", origin);
+    res.header("Vary", "Origin");
+  }
+  if (!origin || isAllowedOrigin(origin)) {
+    res.header("Access-Control-Allow-Credentials", "true");
+    res.header("Access-Control-Allow-Methods", "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS");
+    res.header("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  }
+
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+
+  return next();
+});
 
 app.get("/", (req, res) => {
   res.send("heeelo , world...!!");
